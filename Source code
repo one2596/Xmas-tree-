@@ -1,0 +1,689 @@
+
+#include <IRremote.hpp>
+#include <Servo.h>
+#include <Adafruit_NeoPixel.h>
+
+// ==========================================
+// PIN CONFIGURATION
+// ==========================================
+
+#define IR_PIN       2
+#define LED_PIN      3
+#define NUM_LEDS     30
+
+int motor1 = 5;
+int motor2 = 6;
+int motor3 = 8;
+int motor4 = 9;
+
+#define SERVO_PIN 10
+
+// ==========================================
+// OBJECTS
+// ==========================================
+
+Servo sprayServo;
+
+Adafruit_NeoPixel strip(
+  NUM_LEDS,
+  LED_PIN,
+  NEO_GRB + NEO_KHZ800
+);
+
+// ==========================================
+// IR REMOTE CODES
+// ==========================================
+
+
+#define IR_FORWARD   0x9F600707
+#define IR_BACKWARD  0x9E610707
+#define IR_LEFT      0x9A650707
+#define IR_RIGHT     0x9D620707
+#define IR_STOP      0x97680707
+
+
+const uint32_t numberCodes[10] = {
+  0xEE110707,  // 0
+  0xFB040707,  // 1
+  0xFA050707,  // 2
+  0xF9060707,  // 3
+  0xF7080707,  // 4
+  0xF6090707,  // 5
+  0xF50A0707,  // 6
+  0xF30C0707,  // 7
+  0xF20D0707,  // 8
+  0xF10E0707   // 9
+};
+
+
+#define IR_MINUS  0xF40B0707
+#define IR_PLUS   0xF8070707
+#define IR_UP     0xED120707
+#define IR_DOWN   0xEF100707
+#define IR_POWER  0xFD020707
+
+// ==========================================
+// SPEED
+// ==========================================
+
+int currentMode = 0;
+
+bool lightsOn = true;
+
+int animationSpeed = 250;
+
+
+const int MIN_SPEED = 50;
+const int MAX_SPEED = 1000;
+const int SPEED_STEP = 50;
+
+unsigned long previousMillis = 0;
+
+uint16_t frame = 0;
+
+// ==========================================
+// COLOR
+// ==========================================
+
+uint32_t RED;
+uint32_t GREEN;
+uint32_t WHITE;
+uint32_t BLUE;
+uint32_t GOLD;
+uint32_t WARM_WHITE;
+
+// ==========================================
+//MOVEMENT
+// ==========================================
+
+void moveForward() {
+  digitalWrite(motor1, HIGH);
+  digitalWrite(motor2, LOW);
+  digitalWrite(motor3, HIGH);
+  digitalWrite(motor4, LOW);
+}
+
+void moveBackward() {
+  digitalWrite(motor1, LOW);
+  digitalWrite(motor2, HIGH);
+  digitalWrite(motor3, LOW);
+  digitalWrite(motor4, HIGH);
+}
+
+void moveRight() {
+  digitalWrite(motor1, LOW);
+  digitalWrite(motor2, LOW);
+  digitalWrite(motor3, HIGH);
+  digitalWrite(motor4, LOW);
+}
+
+void moveLeft() {
+  digitalWrite(motor1, HIGH);
+  digitalWrite(motor2, LOW);
+  digitalWrite(motor3, LOW);
+  digitalWrite(motor4, LOW);
+}
+
+void stopRobot() {
+  digitalWrite(motor1, LOW);
+  digitalWrite(motor2, LOW);
+  digitalWrite(motor3, LOW);
+  digitalWrite(motor4, LOW);
+}
+
+
+// ==========================================
+// LED SETUP
+// ==========================================
+
+void setAll(uint32_t colour) {
+  for (int i = 0; i < NUM_LEDS; i++) {
+    strip.setPixelColor(i, colour);
+  }
+  strip.show();
+}
+
+void selectMode(int mode) {
+
+  currentMode = (mode + 10) % 10;
+
+  frame = 0;
+  strip.setBrightness(70);
+
+  Serial.print("Christmas preset: ");
+  Serial.println(currentMode);
+
+  previousMillis = 0;
+}
+
+// ==========================================
+// 0 - WARM WHITE
+// ==========================================
+
+void preset0() {
+  setAll(WARM_WHITE);
+}
+
+// ==========================================
+//  1 - ALTERNATING RED/GREEN
+// ==========================================
+
+void preset1() {
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+
+    if ((i + frame) % 2 == 0) {
+      strip.setPixelColor(i, RED);
+    } else {
+      strip.setPixelColor(i, GREEN);
+    }
+  }
+
+  strip.show();
+}
+
+// ==========================================
+//  2 - CANDY CANE
+// ==========================================
+
+void preset2() {
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+
+    if (((i + frame) / 3) % 2 == 0) {
+      strip.setPixelColor(i, RED);
+    } else {
+      strip.setPixelColor(i, WHITE);
+    }
+  }
+
+  strip.show();
+}
+
+// ==========================================
+//  3 - BLUE AND WHITE SNOW
+// ==========================================
+
+void preset3() {
+
+  setAll(BLUE);
+
+  int snowPosition = frame % NUM_LEDS;
+
+  strip.setPixelColor(snowPosition, WHITE);
+  strip.setPixelColor((snowPosition + 10) % NUM_LEDS, WHITE);
+  strip.setPixelColor((snowPosition + 20) % NUM_LEDS, WHITE);
+
+  strip.show();
+}
+
+// ==========================================
+//  4 - CHRISTMAS TWINKLE
+// ==========================================
+
+void preset4() {
+
+  setAll(strip.Color(0, 15, 0));
+
+  for (int i = 0; i < 7; i++) {
+
+    int position = random(NUM_LEDS);
+
+    int colour = random(3);
+
+    if (colour == 0) {
+      strip.setPixelColor(position, RED);
+    }
+    else if (colour == 1) {
+      strip.setPixelColor(position, GOLD);
+    }
+    else {
+      strip.setPixelColor(position, WHITE);
+    }
+  }
+
+  strip.show();
+}
+
+// ==========================================
+//  5 - RAINBOW
+// ==========================================
+
+uint32_t Wheel(byte position) {
+
+  position = 255 - position;
+
+  if (position < 85) {
+    return strip.Color(
+      255 - position * 3,
+      0,
+      position * 3
+    );
+  }
+
+  if (position < 170) {
+
+    position -= 85;
+
+    return strip.Color(
+      0,
+      position * 3,
+      255 - position * 3
+    );
+  }
+
+  position -= 170;
+
+  return strip.Color(
+    position * 3,
+    255 - position * 3,
+    0
+  );
+}
+
+void preset5() {
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+
+    strip.setPixelColor(
+      i,
+      Wheel((i * 256 / NUM_LEDS + frame * 5) & 255)
+    );
+  }
+
+  strip.show();
+}
+
+// ==========================================
+//  6 - RED/GREEN BREATHING
+// ==========================================
+
+void preset6() {
+
+  int phase = frame % 100;
+
+  int brightness;
+
+  if (phase < 50) {
+    brightness = 20 + phase * 4;
+  } else {
+    brightness = 20 + (99 - phase) * 4;
+  }
+
+  strip.setBrightness(brightness);
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+
+    if (i % 2 == 0) {
+      strip.setPixelColor(i, RED);
+    } else {
+      strip.setPixelColor(i, GREEN);
+    }
+  }
+
+  strip.show();
+}
+
+// ==========================================
+//  7 - RANDOM CHRISTMAS COLOURS
+// ==========================================
+
+void preset7() {
+
+  uint32_t colours[] = {
+    RED,
+    GREEN,
+    WHITE,
+    GOLD,
+    BLUE
+  };
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+
+    strip.setPixelColor(
+      i,
+      colours[random(5)]
+    );
+  }
+
+  strip.show();
+}
+
+// ==========================================
+//  8 - COLOUR CHASE
+// ==========================================
+
+void preset8() {
+
+  strip.clear();
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+
+    if (i == frame % NUM_LEDS) {
+      strip.setPixelColor(i, RED);
+    }
+
+    else if (i == (frame + 1) % NUM_LEDS) {
+      strip.setPixelColor(i, GREEN);
+    }
+
+    else if (i == (frame + 2) % NUM_LEDS) {
+      strip.setPixelColor(i, WHITE);
+    }
+  }
+
+  strip.show();
+}
+
+// ==========================================
+//  9 - FESTIVE MULTICOLOUR
+// ==========================================
+
+void preset9() {
+
+  for (int i = 0; i < NUM_LEDS; i++) {
+
+    int position = (i + frame) % 3;
+
+    if (position == 0) {
+      strip.setPixelColor(i, RED);
+    }
+
+    else if (position == 1) {
+      strip.setPixelColor(i, GREEN);
+    }
+
+    else {
+      strip.setPixelColor(i, GOLD);
+    }
+  }
+
+  strip.show();
+}
+
+// ==========================================
+// UPDATE ANIMATION
+// ==========================================
+
+void updateLights() {
+
+  if (!lightsOn) {
+    return;
+  }
+
+  unsigned long currentMillis = millis();
+
+  if (currentMillis - previousMillis < animationSpeed) {
+    return;
+  }
+
+  previousMillis = currentMillis;
+
+  switch (currentMode) {
+
+    case 0:
+      preset0();
+      break;
+
+    case 1:
+      preset1();
+      break;
+
+    case 2:
+      preset2();
+      break;
+
+    case 3:
+      preset3();
+      break;
+
+    case 4:
+      preset4();
+      break;
+
+    case 5:
+      preset5();
+      break;
+
+    case 6:
+      preset6();
+      break;
+
+    case 7:
+      preset7();
+      break;
+
+    case 8:
+      preset8();
+      break;
+
+    case 9:
+      preset9();
+      break;
+  }
+
+  frame++;
+}
+
+// ==========================================
+// IR COMMAND
+// ==========================================
+
+void handleIR(uint32_t code) {
+
+  // -------------------------
+  // MOVEMENT
+  // -------------------------
+
+  if (code == IR_FORWARD) {
+    moveForward();
+    Serial.println("Robot: Forward");
+    return;
+  }
+
+  if (code == IR_BACKWARD) {
+    moveBackward();
+    Serial.println("Robot: Backward");
+    return;
+  }
+
+  if (code == IR_LEFT) {
+    moveLeft();
+    Serial.println("Robot: Left");
+    return;
+  }
+
+  if (code == IR_RIGHT) {
+    moveRight();
+    Serial.println("Robot: Right");
+    return;
+  }
+
+  if (code == IR_STOP) {
+    stopRobot();
+    Serial.println("Robot: Stop");
+    return;
+  }
+
+  // -------------------------
+  // BUTTONS
+  // -------------------------
+
+  for (int i = 0; i < 10; i++) {
+
+    if (code == numberCodes[i]) {
+
+      selectMode(i);
+
+      return;
+    }
+  }
+
+  // -------------------------
+  // SPEED
+  // -------------------------
+
+  if (code == IR_PLUS) {
+
+    animationSpeed -= SPEED_STEP;
+
+    animationSpeed = constrain(
+      animationSpeed,
+      MIN_SPEED,
+      MAX_SPEED
+    );
+
+    Serial.print("Animation speed: ");
+    Serial.print(animationSpeed);
+    Serial.println(" ms");
+
+    return;
+  }
+
+  if (code == IR_MINUS) {
+
+    animationSpeed += SPEED_STEP;
+
+    animationSpeed = constrain(
+      animationSpeed,
+      MIN_SPEED,
+      MAX_SPEED
+    );
+
+    Serial.print("Animation speed: ");
+    Serial.print(animationSpeed);
+    Serial.println(" ms");
+
+    return;
+  }
+
+  // -------------------------
+  // SCROLL
+  // -------------------------
+
+  if (code == IR_UP) {
+
+    selectMode(currentMode + 1);
+
+    return;
+  }
+
+  if (code == IR_DOWN) {
+
+    selectMode(currentMode - 1);
+
+    return;
+  }
+
+  // -------------------------
+  // POWER
+  // -------------------------
+
+  if (code == IR_POWER) {
+
+    lightsOn = !lightsOn;
+
+    if (lightsOn) {
+
+      strip.setBrightness(70);
+
+      Serial.println("Christmas lights ON");
+
+      previousMillis = 0;
+    }
+
+    else {
+
+      strip.clear();
+      strip.show();
+
+      Serial.println("Christmas lights OFF");
+    }
+
+    return;
+  }
+
+  Serial.println("Unknown IR command");
+}
+
+// ==========================================
+// SETUP
+// ==========================================
+
+void setup() {
+
+  Serial.begin(9600);
+
+  // Robot motors
+
+  pinMode(motor1, OUTPUT);
+  pinMode(motor2, OUTPUT);
+  pinMode(motor3, OUTPUT);
+  pinMode(motor4, OUTPUT);
+
+  stopRobot();
+
+
+
+  // IR receiver
+
+  IrReceiver.begin(IR_PIN, ENABLE_LED_FEEDBACK);
+
+  // LED strip
+
+  strip.begin();
+
+  strip.setBrightness(70);
+
+  strip.clear();
+  strip.show();
+
+  // Christmas colours
+
+  RED = strip.Color(255, 0, 0);
+  GREEN = strip.Color(0, 255, 0);
+  WHITE = strip.Color(255, 255, 255);
+  BLUE = strip.Color(0, 0, 255);
+  GOLD = strip.Color(255, 140, 0);
+  WARM_WHITE = strip.Color(255, 180, 90);
+
+  //  effects
+
+  randomSeed(micros());
+
+  Serial.println("==============================");
+  Serial.println("Robot + Christmas LED System");
+  Serial.println("==============================");
+
+  Serial.println("IR receiver ready");
+  Serial.println("LED strip ready");
+
+  Serial.println("Default preset: 0 - Warm White");
+}
+
+
+
+void loop() {
+
+  // RX
+
+  if (IrReceiver.decode()) {
+
+    uint32_t code =
+      IrReceiver.decodedIRData.decodedRawData;
+
+
+
+    if (!(IrReceiver.decodedIRData.flags &
+          IRDATA_FLAGS_IS_REPEAT)) {
+
+      handleIR(code);
+    }
+
+    IrReceiver.resume();
+  }
+
+
+
+  updateLights();
+}
